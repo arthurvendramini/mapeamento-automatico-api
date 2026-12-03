@@ -28,6 +28,10 @@ export function pathBounds(path:mupdf.Path,ctm:mupdf.Matrix,origin:[number,numbe
   if (!points.length) return null;
   return [Math.min(...points.map(p=>p[0]))-origin[0],Math.min(...points.map(p=>p[1]))-origin[1],Math.max(...points.map(p=>p[0]))-origin[0],Math.max(...points.map(p=>p[1]))-origin[1]];
 }
+export function imageBounds(ctm:mupdf.Matrix,origin:[number,number]):Rect {
+  const corners=[[0,0],[1,0],[0,1],[1,1]].map(([x,y])=>matrixPoint(x,y,ctm));
+  return [Math.min(...corners.map(p=>p[0]))-origin[0],Math.min(...corners.map(p=>p[1]))-origin[1],Math.max(...corners.map(p=>p[0]))-origin[0],Math.max(...corners.map(p=>p[1]))-origin[1]];
+}
 function sameRect(a:Rect,b:Rect){return a.every((v,i)=>Math.abs(v-b[i])<2)}
 function paintText(text:mupdf.Text,ctm:mupdf.Matrix,color:number[]):Painted {
   let value='';const points:[number,number][]=[];
@@ -59,7 +63,7 @@ export async function extractBuffer(bytes:Uint8Array):Promise<Extracted> {
     for(let index=0;index<document.countPages();index++){
       const page=document.loadPage(index);
       try {
-        const bounds=page.getBounds(),origin:[number,number]=[bounds[0],bounds[1]],boxes:Box[]=[],painted:Painted[]=[];
+        const bounds=page.getBounds(),origin:[number,number]=[bounds[0],bounds[1]],boxes:Box[]=[],painted:Painted[]=[],images:Rect[]=[];
         const record=(path:mupdf.Path,ctm:mupdf.Matrix,color:number[],stroke:boolean,width:number)=>{
           const bbox=pathBounds(path,ctm,origin);if(!bbox)return;
           const existing=boxes.find(b=>sameRect(b.bbox,bbox));
@@ -71,10 +75,11 @@ export async function extractBuffer(bytes:Uint8Array):Promise<Extracted> {
           strokePath:(path,stroke,ctm,_space,color)=>{const s=stroke as {lineWidth?:number;width?:number};record(path,ctm,color,true,s.lineWidth??s.width??1)},
           fillText:(text,ctm,_space,color)=>painted.push(paintText(text,ctm,color)),
           strokeText:(text,_stroke,ctm,_space,color)=>painted.push(paintText(text,ctm,color)),
+          fillImage:(_image,ctm)=>images.push(imageBounds(ctm,origin)),
         });
         try{page.runPageContents(device,mupdf.Matrix.identity)}finally{device.close();device.destroy()}
         const structured=page.toStructuredText('preserve-spans');
-        try{const raw=structured.asJSON();const parsed=(typeof raw==='string'?JSON.parse(raw):raw) as RawText;pages.push({number:index+1,width:bounds[2]-bounds[0],height:bounds[3]-bounds[1],spans:structuredSpans(parsed,origin,painted),boxes})}
+        try{const raw=structured.asJSON();const parsed=(typeof raw==='string'?JSON.parse(raw):raw) as RawText;pages.push({number:index+1,width:bounds[2]-bounds[0],height:bounds[3]-bounds[1],spans:structuredSpans(parsed,origin,painted),boxes,images})}
         finally{structured.destroy?.()}
       }finally{page.destroy?.()}
     }

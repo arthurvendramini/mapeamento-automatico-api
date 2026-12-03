@@ -36,3 +36,46 @@ test('tópico principal termina na página de início do primeiro subtópico',()
   expect(m.topics.map(t=>[t.startPage,t.endPage])).toEqual([[1,2],[2,3]]);
   expect(m.topics[1].parentId).toBe(m.topics[0].id);
 });
+test('reconhece tópico em caixa roxa mais estreita',()=>{
+  const p=makePage(1,[]);
+  p.boxes.push({bbox:[36,114,365,146],fill:purple,stroke:null,strokeWidth:0,type:'path'});
+  p.spans.push({text:'Base Legal para Estudo da Contabilidade',bbox:[41,122,359,139],font:'Type3',size:15,color:[250,250,250],flags:0});
+  expect(mapPdf({pages:[p]}).topics.map(t=>t.title)).toEqual(['Base Legal para Estudo da Contabilidade']);
+});
+test('reconhece subtópico em caixa estreita de borda cinza',()=>{
+  const p=makePage(1,[title('Base Legal',120,'topic')]);
+  const gray:[number,number,number]=[153,153,153];
+  for(const bbox of [[36,338,400,339],[36,369,400,370],[36,338,37,370],[399,338,400,370]] as [number,number,number,number][])
+    p.boxes.push({bbox,fill:gray,stroke:null,strokeWidth:0,type:'path'});
+  p.spans.push({text:'Convergência Internacional da Contabilidade',bbox:[41,345,394,362],font:'Type3',size:15,color:[77,62,190],flags:0});
+  expect(mapPdf({pages:[p]}).topics.map(t=>t.title)).toEqual(['Base Legal','Convergência Internacional da Contabilidade']);
+});
+test('reconhece caixa roxa com título de 13 pontos e mantém texto comum fora',()=>{
+  const p=makePage(1,[title('Livros',100,'topic')]);
+  const ink:[number,number,number]=[77,62,190];
+  for(const bbox of [[36,518,560,519],[36,544,560,545],[36,518,37,545],[559,518,560,545]] as [number,number,number,number][])
+    p.boxes.push({bbox,fill:ink,stroke:null,strokeWidth:0,type:'path'});
+  p.spans.push({text:'Livro Registro De Inventário',bbox:[40,525,400,538],font:'Type3',size:13,color:ink,flags:0});
+  p.spans.push({text:'Texto comum fora da caixa',bbox:[36,560,300,573],font:'Type3',size:12,color:ink,flags:0});
+  expect(mapPdf({pages:[p]}).topics.map(t=>t.title)).toEqual(['Livros','Livro Registro De Inventário']);
+});
+test('imagem antes do título preserva a página compartilhada',()=>{
+  const p1=makePage(1,[title('Teoria',100,'topic'),title('Materialística',200,'subtopic')]);
+  const p2=makePage(2,[title('Patrimonialista',300,'subtopic')]);
+  p2.images=[[100,80,400,220]];
+  expect(mapPdf({pages:[p1,p2]}).topics.find(t=>t.title==='Materialística')?.endPage).toBe(2);
+});
+test('cabeçalho que repete o próximo título não prolonga o conteúdo anterior',()=>{
+  const p1=makePage(1,[title('Técnicas',100,'topic'),title('Análise',200,'subtopic')]);
+  const p2=makePage(2,[title('Base Legal',160,'topic')],[{text:'Base Legal - Teoria',bbox:[30,70,300,90],font:'Type3',size:19,color:[37,38,51],flags:0}]);
+  expect(mapPdf({pages:[p1,p2]}).topics.find(t=>t.title==='Análise')?.endPage).toBe(1);
+});
+test('tópico sem conteúdo próprio permanece como contexto e sai da exportação',()=>{
+  const p=makePage(1,[title('Funções',100,'topic'),title('Razonetes',148,'subtopic')]);
+  const m=mapPdf({pages:[p]});
+  expect(m.topics[0].excluded).toBe(true);
+  expect(m.topics[1].parentId).toBe(m.topics[0].id);
+  expect(m.topics[1].name).toBe('Funções : Razonetes');
+  p.spans.push({text:'Conteúdo próprio',bbox:[50,138,200,145],font:'Arial',size:12,color:[0,0,0],flags:0});
+  expect(mapPdf({pages:[p]}).topics[0].excluded).not.toBe(true);
+});

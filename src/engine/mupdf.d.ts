@@ -7,6 +7,7 @@ declare module 'mupdf' {
     strokePath?(path:Path,stroke:unknown,ctm:Matrix,colorSpace:unknown,color:number[],alpha:number):void;
     fillText?(text:Text,ctm:Matrix,colorSpace:unknown,color:number[],alpha:number):void;
     strokeText?(text:Text,stroke:unknown,ctm:Matrix,colorSpace:unknown,color:number[],alpha:number):void;
+    fillImage?(image:unknown,ctm:Matrix,alpha:number):void;
   }
   export class Device { constructor(callbacks:DeviceCallbacks); close():void; destroy():void }
   export class Page { getBounds():[number,number,number,number]; toStructuredText(options?:string):{asJSON():unknown;destroy?():void}; runPageContents(device:Device,matrix:Matrix):void; destroy?():void }

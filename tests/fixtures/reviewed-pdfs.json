@@ -1,0 +1,45 @@
+[
+  {
+    "file": "1. Aula 01 - Aspectos Introdutórios.pdf",
+    "topics": 20,
+    "active": 20,
+    "checks": [
+      ["Bens", 11, 13, false],
+      ["Análise Das Demonstrações Contábeis", 15, 15, false],
+      ["Base Legal para Estudo da Contabilidade", 16, 16, false],
+      ["Convergência Internacional da Contabilidade", 16, 17, false]
+    ]
+  },
+  {
+    "file": "2. Aula 02 - Introdução aos Elemento.pdf",
+    "topics": 5,
+    "active": 5,
+    "checks": []
+  },
+  {
+    "file": "3. Aula 02 - Introdução aos Elemento.pdf",
+    "topics": 21,
+    "active": 20,
+    "checks": [
+      ["Funções E Estrutura Das Contas", 17, 17, true],
+      ["Teoria Materialística", 25, 26, false]
+    ]
+  },
+  {
+    "file": "4. Aula 04 - Escrituração - Parte 1.pdf",
+    "topics": 22,
+    "active": 22,
+    "checks": []
+  },
+  {
+    "file": "5. Aula 05 - Escrituração - Parte 2.pdf",
+    "topics": 7,
+    "active": 7,
+    "checks": [
+      ["Livro Caixa", 8, 8, false],
+      ["Livro Registro De Inventário E Entrada E Saída De Mercadorias", 8, 8, false],
+      ["Livros Obrigatórios Para As Sociedades Anônimas", 8, 9, false],
+      ["Balancete De Verificação", 9, 18, false]
+    ]
+  }
+]

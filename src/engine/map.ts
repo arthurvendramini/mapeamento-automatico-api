@@ -2,8 +2,8 @@ import type { Box, Diagnostic, Extracted, Mapping, Page, Rect, RGB, Span, Topic 
 
 export const heuristic = {
   purple: [105, 63, 142] as [number, number, number], colorDistance: 100,
-  whiteDistance: 55, minWidthRatio: 0.57, maxWidthRatio: 0.94,
-  minFontSize: 14, minOverlap: 0.72, marginRatio: 0.04,
+  whiteDistance: 55, minWidthRatio: 0.50, maxWidthRatio: 0.94,
+  minFontSize: 14, minBoxedFontSize: 12.5, minOverlap: 0.72, marginRatio: 0.04,
   maxStrokeWidth: 4, minConfidence: 0.68, topBand: 0.06, bottomBand: 0.03,
 };
 const distance = (a: RGB, b: RGB) => a && b ? Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0)) : Infinity;
@@ -11,6 +11,7 @@ const area = (r: Rect) => Math.max(0, r[2] - r[0]) * Math.max(0, r[3] - r[1]);
 const overlap = (a: Rect, b: Rect) => area([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]);
 const bold = (s: Span) => /bold|black|heavy|semibold/i.test(s.font) || Boolean(s.flags & 16);
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+const comparable = (s: string) => clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 function videoPreview(page: Page, current: Rect): boolean {
   const next = page.boxes.filter(b => b.bbox[1] > current[3] + 3 && b.bbox[2] - b.bbox[0] >= page.width * heuristic.minWidthRatio && distance(b.fill, heuristic.purple) <= heuristic.colorDistance).sort((a, b) => a.bbox[1] - b.bbox[1])[0];
   if (!next) return false;
@@ -45,7 +46,7 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
     const borderPurple = distance(box.stroke, heuristic.purple) <= heuristic.colorDistance;
     const whiteText = spans.every(s => distance(s.color, [255, 255, 255]) <= heuristic.whiteDistance);
     const purpleText = spans.every(s => distance(s.color, heuristic.purple) <= heuristic.colorDistance);
-    const isBold = spans.every(bold), fontOk = spans.every(s => s.size >= heuristic.minFontSize);
+    const isBold = spans.every(bold), fontOk = spans.every(s => s.size >= heuristic.minBoxedFontSize);
     const centered = spans.every(s => s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
     const inBody = r[1] >= page.height * heuristic.topBand && r[3] <= page.height * (1 - heuristic.bottomBand);
     const topic = fillPurple && whiteText;
@@ -70,13 +71,15 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
   }
   const rules = page.boxes.filter(box => {
     const r = box.bbox;
-    return (r[2] - r[0]) / page.width >= .72 && r[3] - r[1] <= 2 && r[3] - r[1] > 0 && r[1] >= page.height * heuristic.topBand && r[1] <= page.height * (1 - heuristic.bottomBand);
+    return (r[2] - r[0]) / page.width >= heuristic.minWidthRatio && r[3] - r[1] <= 2 && r[3] - r[1] > 0 && r[1] >= page.height * heuristic.topBand && r[1] <= page.height * (1 - heuristic.bottomBand);
   }).sort((a, b) => a.bbox[1] - b.bbox[1]);
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i], r = rule.bbox, next = rules.slice(i + 1).find(b => b.bbox[1] - r[1] > 3);
     const paired = next && next.bbox[1] - r[1] <= 62 && Math.abs(next.bbox[0] - r[0]) <= 3 && Math.abs(next.bbox[2] - r[2]) <= 3 && distance(next.fill ?? next.stroke, rule.fill ?? rule.stroke) <= 28;
+    const sides = paired && page.boxes.filter(b => b.bbox[2] - b.bbox[0] <= 3 && b.bbox[1] <= r[1] + 3 && b.bbox[3] >= next.bbox[1] - 3 && (Math.abs(b.bbox[0] - r[0]) <= 3 || Math.abs(b.bbox[0] - r[2]) <= 3)).length >= 2;
+    if ((r[2] - r[0]) / page.width < .72 && !sides) continue;
     const bottom = Math.min(r[1] + 62, next?.bbox[1] ?? Infinity);
-    const spans = page.spans.filter(s => s.size >= heuristic.minFontSize && distance(s.color, heuristic.purple) <= heuristic.colorDistance && s.bbox[1] >= r[3] + 2 && s.bbox[3] <= bottom - 2 && s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
+    const spans = page.spans.filter(s => s.size >= heuristic.minBoxedFontSize && distance(s.color, heuristic.purple) <= heuristic.colorDistance && s.bbox[1] >= r[3] + 2 && s.bbox[3] <= bottom - 2 && s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
     if (!spans.length) continue;
     const lines: Span[][] = [];
     for (const span of [...spans].sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0])) {
@@ -97,7 +100,7 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
       if (text.length < 3 || candidates.some(c => c.title === text && Math.abs(c.bbox[1] - r[1]) < 10)) continue;
       const bbox: Rect = [r[0], Math.min(r[1], Math.min(...group.map(s => s.bbox[1])) - 4), r[2], Math.max(...group.map(s => s.bbox[3])) + 4];
       const confidence = paired ? .83 : .45;
-      const reasons = ['texto roxo em tamanho de título', 'linha horizontal larga acima do texto', paired ? 'linha inferior correspondente presente' : 'sem linha inferior correspondente; requer revisão'];
+      const reasons = ['texto roxo em tamanho de título', 'linha horizontal larga acima do texto', paired ? 'linha inferior correspondente presente' : 'sem linha inferior correspondente; requer revisão', sides ? 'bordas laterais presentes' : 'borda lateral não verificada'];
       diagnostics.push({ page: page.number, bbox, text, classification: paired ? 'subtopic' : 'review', reasons, fill: rule.fill, stroke: rule.stroke, confidence });
       if (paired) candidates.push({ id: crypto.randomUUID(), parentId: null, title: text, name: text, type: 'subtopic', startPage: page.number, endPage: page.number, order: 0, bbox, confidence, needsReview: groups.length > 1, warnings: groups.length > 1 ? ['Títulos próximos separados por heurística; confirme a divisão'] : [], source: 'automatic', reviewed: false });
     }
@@ -113,7 +116,10 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
 function endAt(next: Topic | undefined, pages: Page[], fallback: number): { page: number; certain: boolean } {
   if (!next) return { page: fallback, certain: false };
   const page = pages[next.startPage - 1];
-  const before = page.spans.some(s => s.bbox[1] >= page.height * heuristic.topBand && s.bbox[3] < next.bbox[1] - 3 && s.bbox[3] <= page.height * (1 - heuristic.bottomBand) && clean(s.text).length > 2);
+  const nextTitle = comparable(next.title);
+  const beforeText = page.spans.some(s => s.bbox[1] >= page.height * heuristic.topBand && s.bbox[3] < next.bbox[1] - 3 && s.bbox[3] <= page.height * (1 - heuristic.bottomBand) && clean(s.text).length > 2 && !(s.size >= heuristic.minFontSize + 3 && comparable(s.text).includes(nextTitle)));
+  const beforeImage = (page.images ?? []).some(r => r[0] >= 0 && r[2] <= page.width && r[1] >= page.height * heuristic.topBand && r[3] < next.bbox[1] - 3 && r[2] - r[0] >= page.width * .15 && r[3] - r[1] >= page.height * .05);
+  const before = beforeText || beforeImage;
   return { page: Math.max(1, next.startPage - (before ? 0 : 1)), certain: true };
 }
 
@@ -140,6 +146,16 @@ export function mapPdf(data: Extracted): Mapping {
     const limit = firstChild ? { page: firstChild.startPage, certain: true } : next ? endAt(next, data.pages, fallback) : boundary && boundary.page >= topic.startPage ? { page: boundary.page, certain: true } : { page: fallback, certain: false };
     topic.endPage = Math.max(topic.startPage, Math.min(data.pages.length, limit.page));
     if (!limit.certain) { topic.needsReview = true; topic.warnings.push('Fim da seção não confirmado'); }
+  }
+  for (const topic of topics.filter(t => t.type === 'topic')) {
+    const firstChild = topics.find(t => t.parentId === topic.id);
+    if (!firstChild || firstChild.startPage !== topic.startPage) continue;
+    const gap = firstChild.bbox[1] - topic.bbox[3];
+    if (gap < 0 || gap > 20) continue;
+    const page = data.pages[topic.startPage - 1];
+    const hasContent = page.spans.some(s => s.bbox[1] >= topic.bbox[3] && s.bbox[3] <= firstChild.bbox[1] && clean(s.text).length > 2)
+      || (page.images ?? []).some(r => r[1] >= topic.bbox[3] && r[3] <= firstChild.bbox[1]);
+    if (!hasContent) { topic.excluded = true; topic.warnings.push('Tópico contextual sem conteúdo próprio antes do primeiro subtópico'); }
   }
   return { totalPages: data.pages.length, topics, warnings, diagnostics };
 }

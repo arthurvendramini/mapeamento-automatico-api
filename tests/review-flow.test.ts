@@ -18,8 +18,8 @@ test('salva avaliação incorreta e sua descrição no tópico', async () => {
   const result = await reviewTopic('topic-id', 'incorrect', 'wrong_end_page', '  Página final incorreta  ');
   expect(result.review_status).toBe('incorrect');
   expect(calls[0].url).toContain('/rest/v1/ma_topics?id=eq.topic-id');
-  expect(calls[0].method).toBe('PATCH');
-  expect(calls[0].body).toMatchObject({ review_status:'incorrect', error_category:'wrong_end_page', error_note:'Página final incorreta', reviewed:true, needs_review:true, excluded:false });
+  expect(calls[1].method).toBe('PATCH');
+  expect(calls[1].body).toMatchObject({ review_status:'incorrect', error_category:'wrong_end_page', error_note:'Página final incorreta', reviewed:true, needs_review:true, excluded:false });
 });
 
 test('exige descrição para avaliação incorreta', async () => {
@@ -35,8 +35,21 @@ test('categoria de falso positivo exclui do mapeamento e usa mensagem padrão', 
     return Response.json([]);
   };
   await reviewTopic('topic-id', 'incorrect', 'video_preview', '');
-  expect(calls[0].body).toMatchObject({ error_category:'video_preview', error_note:'Bloco de chamada para vídeo identificado como conteúdo.', excluded:true });
+  expect(calls[1].body).toMatchObject({ error_category:'video_preview', error_note:'Bloco de chamada para vídeo identificado como conteúdo.', excluded:true });
   expect(calls.at(-1)?.body).toMatchObject({ topic_count:0, subtopic_count:0 });
+});
+
+test('nova avaliação incorreta preserva exclusão contextual já registrada', async () => {
+  const calls: unknown[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url=String(input);
+    if (url.includes('ma_topics?id=') && init?.method === 'GET') return Response.json([{ id:'topic-id', processing_id:'processing-id', excluded:true }]);
+    if (url.includes('ma_topics?id=')) { calls.push(JSON.parse(String(init?.body)) as unknown); return Response.json([{ id:'topic-id', processing_id:'processing-id', excluded:true }]); }
+    if (url.includes('ma_topics?processing_id=')) return Response.json([{ type:'topic', excluded:true }]);
+    return Response.json([]);
+  };
+  await reviewTopic('topic-id','incorrect','other','Tópico sem conteúdo próprio');
+  expect(calls[0]).toMatchObject({ excluded:true });
 });
 
 test('adição manual registra falha do parser e preserva avaliações anteriores', async () => {

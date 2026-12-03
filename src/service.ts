@@ -27,7 +27,7 @@ export async function upload(file: File) {
   return { document, processing };
 }
 export async function enqueue(documentId: string, bytes?: Uint8Array) {
-  const [processing] = await db<Processing[]>('ma_processings', 'POST', '', { document_id: documentId, status: 'pending', algorithm_version: '0.4.0' });
+  const [processing] = await db<Processing[]>('ma_processings', 'POST', '', { document_id: documentId, status: 'pending', algorithm_version: '0.5.0' });
   if (bytes) tempFiles.set(processing.id, bytes);
   queue.push(processing.id); void drain();
   return processing;
@@ -50,7 +50,7 @@ async function run(id: string) {
     dir = await mkdtemp(join(tmpdir(), 'ma-pdf-')); const path = join(dir, 'source.pdf'); await writeFile(path, bytes);
     const extracted = await extractPdf(path, Number(Bun.env.EXTRACTION_TIMEOUT_MS ?? 180000));
     const mapping = mapPdf(extracted);
-    await db('rpc/ma_complete_processing', 'POST', '', { p_processing_id: id, p_page_count: mapping.totalPages, p_topics: mapping.topics.map(t => ({ id: t.id, parent_id: t.parentId, title: t.title, full_name: t.name, type: t.type, start_page: t.startPage, end_page: t.endPage, position: t.order, bbox: t.bbox, confidence: t.confidence, needs_review: t.needsReview, warnings: t.warnings })), p_warnings: mapping.warnings, p_diagnostics: mapping.diagnostics, p_duration_ms: Date.now() - start });
+    await db('rpc/ma_complete_processing', 'POST', '', { p_processing_id: id, p_page_count: mapping.totalPages, p_topics: mapping.topics.map(t => ({ id: t.id, parent_id: t.parentId, title: t.title, full_name: t.name, type: t.type, start_page: t.startPage, end_page: t.endPage, position: t.order, bbox: t.bbox, confidence: t.confidence, needs_review: t.needsReview, warnings: t.warnings, excluded: t.excluded ?? false })), p_warnings: mapping.warnings, p_diagnostics: mapping.diagnostics, p_duration_ms: Date.now() - start });
   } catch (error) {
     await db('ma_processings', 'PATCH', `?id=eq.${id}`, { status: 'failed', error_message: String(error), completed_at: new Date().toISOString(), duration_ms: Date.now() - start }).catch(console.error);
   } finally { if (dir) await rm(dir, { recursive: true, force: true }); tempFiles.delete(id); }
@@ -74,7 +74,7 @@ export async function addTopic(processingId: string, input: unknown): Promise<Ro
   if (!document || Number(endPage) > (document.page_count ?? 0)) throw new Error('Página excede o PDF');
   const rows = await topics(processingId);
   const parentId = type === 'subtopic' && typeof value.parent_id === 'string' ? value.parent_id : null;
-  const parentIndex = rows.findIndex(row => row.id === parentId && row.type === 'topic' && !row.excluded);
+  const parentIndex = rows.findIndex(row => row.id === parentId && row.type === 'topic' && (!row.excluded || row.error_category !== 'video_preview'));
   if (type === 'subtopic' && parentIndex < 0) throw new Error('Selecione um tópico pai válido');
   const prefix = parentIndex >= 0 ? `${rows[parentIndex].title} : ` : '';
   const normalizedTitle = prefix && title.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase()) ? title.slice(prefix.length).trim() : title;
@@ -104,10 +104,12 @@ export async function reviewTopic(id: string, status: unknown, category: unknown
   if (status === 'incorrect' && !selected) throw new Error('Selecione uma categoria de erro');
   const errorNote = status === 'incorrect' ? (typeof note === 'string' && note.trim() ? note.trim() : selected?.message ?? null) : null;
   if (status === 'incorrect' && (!errorNote || errorNote.length > 5000)) throw new Error('Descreva o erro em até 5000 caracteres');
+  const [existing] = await db<Row[]>('ma_topics', 'GET', `?id=eq.${id}`);
+  if (!existing) throw new Error('Tópico não encontrado');
   const [row] = await db<Row[]>('ma_topics', 'PATCH', `?id=eq.${id}`, {
     review_status: status, error_category: status === 'incorrect' ? selected!.code : null,
     error_note: errorNote, reviewed: true,
-    needs_review: status === 'incorrect', excluded: status === 'incorrect' && (selected?.code === 'video_preview' || selected?.code === 'false_subtopic'), updated_at: new Date().toISOString(),
+    needs_review: status === 'incorrect', excluded: status === 'correct' ? false : existing.excluded || selected?.code === 'video_preview' || selected?.code === 'false_subtopic', updated_at: new Date().toISOString(),
   });
   if (!row) throw new Error('Tópico não encontrado');
   const all = await topics(row.processing_id);

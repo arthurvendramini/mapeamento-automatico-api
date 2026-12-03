@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { db, load, removeFile, store } from './db';
 import { extractPdf } from './engine/extract';
-import { mapPdf } from './engine/map';
+import { CONTEXT_ONLY_WARNING, mapPdf } from './engine/map';
+import { isIgnoredQuestionTopic } from './engine/question-section';
 import type { Topic } from './engine/types';
 import { reviewCategories, type ReviewCategory } from './review-categories';
 
@@ -14,7 +15,6 @@ export interface Row { id: string; processing_id: string; parent_id: string | nu
 const maxBytes = Number(Bun.env.MAX_PDF_MB ?? 50) * 1024 * 1024;
 const queue: string[] = []; let running = 0;
 const concurrency = Math.max(1, Number(Bun.env.MAX_CONCURRENT_PROCESSINGS ?? 1));
-const tempFiles = new Map<string, Uint8Array>();
 
 export async function upload(file: File) {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -23,12 +23,11 @@ export async function upload(file: File) {
   const id = crypto.randomUUID(), path = `${id}/${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
   await store(path, bytes);
   const [document] = await db<Document[]>('ma_documents', 'POST', '', { id, original_name: file.name, storage_path: path, sha256: hash });
-  const processing = await enqueue(id, bytes);
+  const processing = await enqueue(id);
   return { document, processing };
 }
-export async function enqueue(documentId: string, bytes?: Uint8Array) {
+export async function enqueue(documentId: string) {
   const [processing] = await db<Processing[]>('ma_processings', 'POST', '', { document_id: documentId, status: 'pending', algorithm_version: '0.5.0' });
-  if (bytes) tempFiles.set(processing.id, bytes);
   queue.push(processing.id); void drain();
   return processing;
 }
@@ -45,15 +44,16 @@ async function run(id: string) {
     if (!processing) throw new Error('Processamento não encontrado');
     const [doc] = await db<Document[]>('ma_documents', 'GET', `?id=eq.${processing.document_id}`);
     await db('ma_processings', 'PATCH', `?id=eq.${id}`, { status: 'processing', started_at: new Date().toISOString() });
-    let bytes = tempFiles.get(id); tempFiles.delete(id);
-    if (!bytes) { const response = await load(doc.storage_path); if (!response.ok) throw new Error('Falha ao baixar PDF'); bytes = new Uint8Array(await response.arrayBuffer()); }
+    const response = await load(doc.storage_path);
+    if (!response.ok) throw new Error('Falha ao baixar PDF');
+    const bytes = new Uint8Array(await response.arrayBuffer());
     dir = await mkdtemp(join(tmpdir(), 'ma-pdf-')); const path = join(dir, 'source.pdf'); await writeFile(path, bytes);
     const extracted = await extractPdf(path, Number(Bun.env.EXTRACTION_TIMEOUT_MS ?? 180000));
     const mapping = mapPdf(extracted);
     await db('rpc/ma_complete_processing', 'POST', '', { p_processing_id: id, p_page_count: mapping.totalPages, p_topics: mapping.topics.map(t => ({ id: t.id, parent_id: t.parentId, title: t.title, full_name: t.name, type: t.type, start_page: t.startPage, end_page: t.endPage, position: t.order, bbox: t.bbox, confidence: t.confidence, needs_review: t.needsReview, warnings: t.warnings, excluded: t.excluded ?? false })), p_warnings: mapping.warnings, p_diagnostics: mapping.diagnostics, p_duration_ms: Date.now() - start });
   } catch (error) {
     await db('ma_processings', 'PATCH', `?id=eq.${id}`, { status: 'failed', error_message: String(error), completed_at: new Date().toISOString(), duration_ms: Date.now() - start }).catch(console.error);
-  } finally { if (dir) await rm(dir, { recursive: true, force: true }); tempFiles.delete(id); }
+  } finally { if (dir) await rm(dir, { recursive: true, force: true }); }
 }
 export async function recover() {
   if (!Bun.env.SUPABASE_URL) return;
@@ -107,9 +107,9 @@ export async function reviewTopic(id: string, status: unknown, category: unknown
   const [existing] = await db<Row[]>('ma_topics', 'GET', `?id=eq.${id}`);
   if (!existing) throw new Error('Tópico não encontrado');
   const [row] = await db<Row[]>('ma_topics', 'PATCH', `?id=eq.${id}`, {
-    review_status: status, error_category: status === 'incorrect' ? selected!.code : null,
-    error_note: errorNote, reviewed: true,
-    needs_review: status === 'incorrect', excluded: status === 'correct' ? false : existing.excluded || selected?.code === 'video_preview' || selected?.code === 'false_subtopic', updated_at: new Date().toISOString(),
+    review_status: status, error_category: status === 'incorrect' ? selected!.code : existing.error_category,
+    error_note: status === 'incorrect' ? errorNote : existing.error_note, reviewed: true,
+    needs_review: status === 'incorrect', excluded: status === 'correct' ? existing.excluded && (isIgnoredQuestionTopic(existing.warnings ?? []) || (existing.warnings ?? []).includes(CONTEXT_ONLY_WARNING)) : existing.excluded || selected?.code === 'video_preview' || selected?.code === 'false_subtopic', updated_at: new Date().toISOString(),
   });
   if (!row) throw new Error('Tópico não encontrado');
   const all = await topics(row.processing_id);

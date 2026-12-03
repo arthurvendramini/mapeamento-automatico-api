@@ -52,6 +52,58 @@ test('nova avaliação incorreta preserva exclusão contextual já registrada', 
   expect(calls[0]).toMatchObject({ excluded:true });
 });
 
+test('marcar como correto preserva feedback histórico e falha do parser', async () => {
+  let patch: Record<string, unknown> | null = null;
+  globalThis.fetch = async (input, init) => {
+    const url=String(input);
+    if (url.includes('ma_topics?id=') && init?.method === 'GET')
+      return Response.json([{ id:'topic-id', processing_id:'processing-id', excluded:false, parser_missed:true, error_category:'parser_miss', error_note:'Conteúdo não reconhecido pelo parser.' }]);
+    if (url.includes('ma_topics?id=')) {
+      patch=JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return Response.json([{ id:'topic-id', processing_id:'processing-id', ...patch, parser_missed:true }]);
+    }
+    if (url.includes('ma_topics?processing_id=')) return Response.json([{ type:'topic', excluded:false }]);
+    return Response.json([]);
+  };
+  const row=await reviewTopic('topic-id','correct',undefined,undefined);
+  expect(patch).toMatchObject({ review_status:'correct', error_category:'parser_miss', error_note:'Conteúdo não reconhecido pelo parser.' });
+  expect(row.parser_missed).toBe(true);
+});
+
+test('avaliação posterior não reativa seção de questões comentadas ignorada', async () => {
+  let patch: Record<string, unknown> | null = null;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes('ma_topics?id=') && init?.method === 'GET')
+      return Response.json([{ id:'topic-id', processing_id:'processing-id', excluded:true, warnings:['Seção de questões comentadas ignorada'], error_category:null, error_note:null }]);
+    if (url.includes('ma_topics?id=')) {
+      patch=JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return Response.json([{ id:'topic-id', processing_id:'processing-id', type:'topic', ...patch }]);
+    }
+    if (url.includes('ma_topics?processing_id=')) return Response.json([{ type:'topic', excluded:true }]);
+    return Response.json([]);
+  };
+  await reviewTopic('topic-id','correct',undefined,undefined);
+  expect(patch).toMatchObject({ review_status:'correct', excluded:true });
+});
+
+test('avaliar tópico contextual como correto não o recoloca na exportação', async () => {
+  let patch: Record<string, unknown> | null = null;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes('ma_topics?id=') && init?.method === 'GET')
+      return Response.json([{ id:'topic-id', processing_id:'processing-id', excluded:true, warnings:['Tópico contextual sem conteúdo próprio antes do primeiro subtópico'], error_category:'other', error_note:'Sem conteúdo próprio' }]);
+    if (url.includes('ma_topics?id=')) {
+      patch=JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return Response.json([{ id:'topic-id', processing_id:'processing-id', type:'topic', ...patch }]);
+    }
+    if (url.includes('ma_topics?processing_id=')) return Response.json([{ type:'topic', excluded:true }]);
+    return Response.json([]);
+  };
+  await reviewTopic('topic-id','correct',undefined,undefined);
+  expect(patch).toMatchObject({ review_status:'correct', excluded:true, error_note:'Sem conteúdo próprio' });
+});
+
 test('adição manual registra falha do parser e preserva avaliações anteriores', async () => {
   const parent = {
     id:'parent-id', processing_id:'processing-id', parent_id:null, title:'Tributos', full_name:'Tributos',

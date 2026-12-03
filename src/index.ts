@@ -1,4 +1,6 @@
 import { db, load } from './db';
+import { listDocuments } from './document-list';
+import { isIgnoredQuestionTopic } from './engine/question-section';
 import { addTopic, deleteDocument, enqueue, exportMapping, recover, reviewTopic, saveTopics, topics, upload, type Document, type Processing, type Row } from './service';
 import { reviewCategories } from './review-categories';
 
@@ -14,7 +16,7 @@ async function handler(request: Request): Promise<Response> {
     if (s[1] === 'review-categories' && s.length === 2 && method === 'GET') return json(reviewCategories);
     if (s[1] === 'documents' && s.length === 2) {
       if (method === 'POST') { const file = (await request.formData()).get('file'); if (!(file instanceof File)) return fail('Campo file obrigatório'); return json(await upload(file), 202); }
-      if (method === 'GET') { const docs = await db<Document[]>('ma_documents','GET','?order=created_at.desc'); const ps = await db<Processing[]>('ma_processings','GET','?order=created_at.desc'); return json(docs.map(d => ({ ...d, processing: ps.find(p => p.document_id === d.id) ?? null }))); }
+      if (method === 'GET') return json(await listDocuments());
     }
     if (s[1] === 'documents' && s[2] && uuid(s[2])) {
       const [doc] = await db<Document[]>('ma_documents','GET',`?id=eq.${s[2]}`); if (!doc) return fail('Documento não encontrado',404);
@@ -27,7 +29,7 @@ async function handler(request: Request): Promise<Response> {
       const id = s[2], [p] = await db<Processing[]>('ma_processings','GET',`?id=eq.${id}`); if (!p) return fail('Processamento não encontrado',404);
       if (s.length === 3 && method === 'GET') return json(p);
       if (s[3] === 'topics') {
-        if (method === 'GET') return json(await topics(id));
+        if (method === 'GET') return json((await topics(id)).filter(row => !isIgnoredQuestionTopic(row.warnings)));
         if (method === 'POST') return json(await addTopic(id, await request.json()), 201);
       }
       if (s[3] === 'export' && method === 'GET') { const [doc] = await db<Document[]>('ma_documents','GET',`?id=eq.${p.document_id}`); return json(exportMapping(doc,await topics(id))); }

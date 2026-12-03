@@ -79,3 +79,75 @@ test('tópico sem conteúdo próprio permanece como contexto e sai da exportaç�
   p.spans.push({text:'Conteúdo próprio',bbox:[50,138,200,145],font:'Arial',size:12,color:[0,0,0],flags:0});
   expect(mapPdf({pages:[p]}).topics[0].excluded).not.toBe(true);
 });
+test('ignora seção de questões comentadas e subtópicos, mas mantém seções posteriores',()=>{
+  const pages=[
+    makePage(1,[title('Teoria',100,'topic'),title('Conceito',200,'subtopic')]),
+    makePage(2,[title('Questões Comentadas - VUNESP',160,'topic'),title('Regra de Três',196,'subtopic')]),
+    makePage(3,[title('Anexo Teórico',160,'topic'),title('Exemplo',260,'subtopic')]),
+  ];
+  const mapping=mapPdf({pages});
+  expect(mapping.topics.map(t=>[t.title,Boolean(t.excluded)])).toEqual([
+    ['Teoria',false],['Conceito',false],['Questões Comentadas - VUNESP',true],
+    ['Regra de Três',true],['Anexo Teórico',false],['Exemplo',false],
+  ]);
+  expect(mapping.topics[1].endPage).toBe(1);
+  expect(mapping.diagnostics.filter(d=>d.classification==='discarded').map(d=>d.text)).toContain('Regra de Três');
+});
+test('ignora variações sem acento e títulos de apoio às questões, mas não menções no corpo',()=>{
+  const p=makePage(1,[
+    title('Contabilidade',100,'topic'),
+    title('Tabela de apoio para Questões de Concurso Comentadas',220,'subtopic'),
+    title('Resumo',340,'subtopic'),
+  ],[{text:'As questões comentadas aparecem ao final da aula.',bbox:[50,180,460,195],font:'Arial',size:12,color:[0,0,0],flags:0}]);
+  const mapping=mapPdf({pages:[p]});
+  expect(mapping.topics.map(t=>Boolean(t.excluded))).toEqual([false,true,false]);
+  expect(mapping.topics[2].name).toBe('Contabilidade : Resumo');
+});
+test('mantém subtópico posterior sob tópico anterior ao ignorar cabeçalho de questões',()=>{
+  const pages=Array.from({length:16},(_,index)=>makePage(index+1,[]));
+  pages[2]=makePage(3,[title('Regra de Três',169,'topic'),title('Regra de Três Simples',366,'subtopic')]);
+  pages[6]=makePage(7,[title('Questões Comentadas - Vunesp',497,'topic'),title('Regra de Três Simples',533,'subtopic')]);
+  pages[13]=makePage(14,[title('Regra de Três Composta',699,'subtopic')]);
+  pages[15]=makePage(16,[title('Questões Comentadas - Vunesp',500,'topic'),title('Regra de Três Composta',536,'subtopic')]);
+  const mapping=mapPdf({pages});
+  expect(mapping.topics.filter(t=>!t.excluded).map(t=>t.name)).toEqual([
+    'Regra de Três','Regra de Três : Regra de Três Simples','Regra de Três : Regra de Três Composta',
+  ]);
+  const parent=mapping.topics[0], composed=mapping.topics[4];
+  expect(composed.parentId).toBe(parent.id);
+  expect(parent.endPage).toBe(3);
+  expect(composed.startPage).toBe(14);
+});
+test('não ignora subtópico quando há conteúdo entre ele e o cabeçalho de questões',()=>{
+  const body:Span={text:'Conteúdo entre os títulos',bbox:[50,198,300,206],font:'Arial',size:12,color:[0,0,0],flags:0};
+  const pages=[makePage(1,[title('Regra de Três',100,'topic')]),makePage(2,[title('Questões Comentadas',160,'topic'),title('Regra de Três Composta',210,'subtopic')],[body])];
+  const mapping=mapPdf({pages});
+  expect(mapping.topics.map(t=>Boolean(t.excluded))).toEqual([false,true,false]);
+  expect(mapping.topics[2].name).toBe('Regra de Três : Regra de Três Composta');
+});
+test('ignora tópico contextual quando as caixas do pai e do primeiro subtópico se sobrepõem levemente',()=>{
+  const mapping=mapPdf({pages:[makePage(1,[title('Operações Básicas',115,'topic'),title('Operações Fundamentais',150,'subtopic')])]});
+  expect(mapping.topics[0].excluded).toBe(true);
+  expect(mapping.topics[1].excluded).not.toBe(true);
+  expect(mapping.topics[1].name).toBe('Operações Básicas : Operações Fundamentais');
+});
+test('ignora subtópico colado à caixa de questões na página seguinte',()=>{
+  const pages=[
+    makePage(1,[title('Operações Básicas',110,'topic'),title('Questões Comentadas',753,'topic')]),
+    makePage(2,[title('Expressões Numéricas',65,'subtopic')]),
+    makePage(3,[title('Expressões Algébricas',220,'subtopic')]),
+  ];
+  const mapping=mapPdf({pages});
+  expect(mapping.topics.map(t=>Boolean(t.excluded))).toEqual([false,true,true,false]);
+  expect(mapping.topics[3].name).toBe('Operações Básicas : Expressões Algébricas');
+});
+test('mantém subtópico da página seguinte quando há conteúdo entre os títulos',()=>{
+  const body:Span={text:'Texto antes do subtópico',bbox:[40,52,300,62],font:'Arial',size:11,color:[0,0,0],flags:0};
+  const pages=[
+    makePage(1,[title('Operações Básicas',110,'topic'),title('Questões Comentadas',753,'topic')]),
+    makePage(2,[title('Expressões Numéricas',65,'subtopic')],[body]),
+  ];
+  const mapping=mapPdf({pages});
+  expect(mapping.topics[2].excluded).not.toBe(true);
+  expect(mapping.topics[2].name).toBe('Operações Básicas : Expressões Numéricas');
+});

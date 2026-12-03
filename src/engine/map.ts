@@ -1,4 +1,5 @@
 import type { Box, Diagnostic, Extracted, Mapping, Page, Rect, RGB, Span, Topic } from './types';
+import { isQuestionSectionTitle, QUESTION_SECTION_WARNING, QUESTION_SUBTOPIC_WARNING } from './question-section';
 
 export const heuristic = {
   purple: [105, 63, 142] as [number, number, number], colorDistance: 100,
@@ -6,12 +7,31 @@ export const heuristic = {
   minFontSize: 14, minBoxedFontSize: 12.5, minOverlap: 0.72, marginRatio: 0.04,
   maxStrokeWidth: 4, minConfidence: 0.68, topBand: 0.06, bottomBand: 0.03,
 };
+export const CONTEXT_ONLY_WARNING = 'Tópico contextual sem conteúdo próprio antes do primeiro subtópico';
 const distance = (a: RGB, b: RGB) => a && b ? Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0)) : Infinity;
 const area = (r: Rect) => Math.max(0, r[2] - r[0]) * Math.max(0, r[3] - r[1]);
 const overlap = (a: Rect, b: Rect) => area([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])]);
 const bold = (s: Span) => /bold|black|heavy|semibold/i.test(s.font) || Boolean(s.flags & 16);
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const comparable = (s: string) => clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function attachedToQuestionHeading(heading: Topic, child: Topic, pages: Page[]): boolean {
+  const first = pages[heading.startPage - 1];
+  if (heading.startPage === child.startPage) {
+    const gap = child.bbox[1] - heading.bbox[3];
+    if (gap < -2 || gap > first.height * .06) return false;
+    const contentBetween = first.spans.some(s => s.bbox[1] >= heading.bbox[3] - 1 && s.bbox[3] <= child.bbox[1] + 1 && clean(s.text).length > 2)
+      || (first.images ?? []).some(r => r[1] >= heading.bbox[3] - 1 && r[3] <= child.bbox[1] + 1);
+    return !contentBetween;
+  }
+  if (child.startPage !== heading.startPage + 1) return false;
+  const second = pages[child.startPage - 1];
+  if (heading.bbox[3] < first.height * .85 || child.bbox[1] > second.height * .15) return false;
+  const contentAfter = first.spans.some(s => s.bbox[1] >= heading.bbox[3] - 1 && s.bbox[1] < first.height * .94 && clean(s.text).length > 2)
+    || (first.images ?? []).some(r => r[1] >= heading.bbox[3] - 1 && r[1] < first.height * .94);
+  const contentBefore = second.spans.some(s => s.bbox[3] <= child.bbox[1] + 1 && s.bbox[1] >= second.height * heuristic.topBand && clean(s.text).length > 2)
+    || (second.images ?? []).some(r => r[3] <= child.bbox[1] + 1 && r[1] >= second.height * heuristic.topBand);
+  return !contentAfter && !contentBefore;
+}
 function videoPreview(page: Page, current: Rect): boolean {
   const next = page.boxes.filter(b => b.bbox[1] > current[3] + 3 && b.bbox[2] - b.bbox[0] >= page.width * heuristic.minWidthRatio && distance(b.fill, heuristic.purple) <= heuristic.colorDistance).sort((a, b) => a.bbox[1] - b.bbox[1])[0];
   if (!next) return false;
@@ -129,12 +149,40 @@ export function mapPdf(data: Extracted): Mapping {
   const unboxed = diagnostics.filter(d => d.classification === 'review').length;
   if (unboxed) warnings.push(`${unboxed} textos com aparência de título sem caixa ou linha exigem revisão no diagnóstico`);
   topics.sort((a, b) => a.startPage - b.startPage || a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0]);
-  let parent: Topic | undefined;
+  let parent: Topic | undefined, questionHeading: Topic | undefined, attachedQuestionChild = false;
   for (let i = 0; i < topics.length; i++) {
     const topic = topics[i]; topic.order = i;
-    if (topic.type === 'topic') parent = topic;
-    else if (parent) { topic.parentId = parent.id; topic.name = `${parent.title} : ${topic.title}`; }
-    else { topic.needsReview = true; topic.warnings.push('Subtópico sem tópico anterior'); warnings.push(`Subtópico sem pai: ${topic.title}`); }
+    const ownSection = isQuestionSectionTitle(topic.title);
+    let attached = false;
+    if (topic.type === 'topic') {
+      if (ownSection) { questionHeading = topic; attachedQuestionChild = false; }
+      else { parent = topic; questionHeading = undefined; }
+    } else {
+      attached = Boolean(questionHeading && !attachedQuestionChild && attachedToQuestionHeading(questionHeading, topic, data.pages));
+      if (attached && questionHeading) {
+        attachedQuestionChild = true;
+        topic.parentId = questionHeading.id;
+        topic.name = `${questionHeading.title} : ${topic.title}`;
+      } else if (parent) {
+        topic.parentId = parent.id;
+        topic.name = `${parent.title} : ${topic.title}`;
+        if (questionHeading) {
+          topic.warnings.push('Subtópico associado ao tópico anterior após seção de questões comentadas');
+        }
+        questionHeading = undefined;
+      } else {
+        topic.needsReview = true;
+        topic.warnings.push('Subtópico sem tópico anterior');
+        warnings.push(`Subtópico sem pai: ${topic.title}`);
+      }
+    }
+    if (ownSection || attached) {
+      topic.excluded = true;
+      const reason = ownSection ? QUESTION_SECTION_WARNING : QUESTION_SUBTOPIC_WARNING;
+      topic.warnings.push(reason);
+      const diagnostic = diagnostics.find(d => d.page === topic.startPage && d.text === topic.title && d.bbox.every((value, index) => value === topic.bbox[index]));
+      if (diagnostic) { diagnostic.classification = 'discarded'; diagnostic.reasons.push(reason); }
+    }
   }
   const lastTitlePage = topics.at(-1)?.startPage ?? 1;
   const boundary = data.pages.filter(p => p.number >= lastTitlePage).flatMap(p => p.spans.filter(s => /(?:^|\s)(questões(?: comentadas)?|lista de questões|gabarito|exercícios|apêndice)(?:\s|$)/i.test(clean(s.text)) && s.size >= heuristic.minFontSize).map(s => ({ page: p.number, bbox: s.bbox })))[0];
@@ -151,11 +199,11 @@ export function mapPdf(data: Extracted): Mapping {
     const firstChild = topics.find(t => t.parentId === topic.id);
     if (!firstChild || firstChild.startPage !== topic.startPage) continue;
     const gap = firstChild.bbox[1] - topic.bbox[3];
-    if (gap < 0 || gap > 20) continue;
+    if (gap < -2 || gap > 20) continue;
     const page = data.pages[topic.startPage - 1];
     const hasContent = page.spans.some(s => s.bbox[1] >= topic.bbox[3] && s.bbox[3] <= firstChild.bbox[1] && clean(s.text).length > 2)
       || (page.images ?? []).some(r => r[1] >= topic.bbox[3] && r[3] <= firstChild.bbox[1]);
-    if (!hasContent) { topic.excluded = true; topic.warnings.push('Tópico contextual sem conteúdo próprio antes do primeiro subtópico'); }
+    if (!hasContent) { topic.excluded = true; topic.warnings.push(CONTEXT_ONLY_WARNING); }
   }
   return { totalPages: data.pages.length, topics, warnings, diagnostics };
 }

@@ -1,0 +1,11 @@
+export const QUESTION_SECTION_WARNING = 'Seção de questões comentadas ignorada';
+export const QUESTION_SUBTOPIC_WARNING = 'Subtópico de seção de questões comentadas ignorado';
+
+export function isQuestionSectionTitle(title: string): boolean {
+  const normalized = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return /(?:^| )questoes(?: [a-z0-9]+){0,3} comentadas(?: |$)/.test(normalized);
+}
+
+export function isIgnoredQuestionTopic(warnings: readonly string[]): boolean {
+  return warnings.includes(QUESTION_SECTION_WARNING) || warnings.includes(QUESTION_SUBTOPIC_WARNING);
+}

@@ -2,34 +2,40 @@
   {
     "file": "1. Aula 01 - Aspectos Introdutórios.pdf",
     "topics": 20,
-    "active": 20,
+    "active": 19,
     "checks": [
       ["Bens", 11, 13, false],
       ["Análise Das Demonstrações Contábeis", 15, 15, false],
       ["Base Legal para Estudo da Contabilidade", 16, 16, false],
-      ["Convergência Internacional da Contabilidade", 16, 17, false]
+      ["Convergência Internacional da Contabilidade", 16, 17, false],
+      ["Questões Comentadas - Aspectos Introdutórios – VUNESP", 20, 20, true]
     ]
   },
   {
     "file": "2. Aula 02 - Introdução aos Elemento.pdf",
     "topics": 5,
-    "active": 5,
-    "checks": []
+    "active": 4,
+    "checks": [
+      ["Questões Comentadas – Contabilidade Básica – Vunesp", 25, 25, true]
+    ]
   },
   {
     "file": "3. Aula 02 - Introdução aos Elemento.pdf",
     "topics": 21,
-    "active": 20,
+    "active": 19,
     "checks": [
       ["Funções E Estrutura Das Contas", 17, 17, true],
-      ["Teoria Materialística", 25, 26, false]
+      ["Teoria Materialística", 25, 26, false],
+      ["Questões Comentadas - Contabilidade Básica – VUNESP", 29, 29, true]
     ]
   },
   {
     "file": "4. Aula 04 - Escrituração - Parte 1.pdf",
     "topics": 22,
-    "active": 22,
-    "checks": []
+    "active": 21,
+    "checks": [
+      ["Tabela De Apoio Para Compreensão Das Questões Comentadas A Seguir", 35, 39, true]
+    ]
   },
   {
     "file": "5. Aula 05 - Escrituração - Parte 2.pdf",

@@ -17,6 +17,39 @@ test('une faixas roxas contíguas que compõem um tópico em duas linhas',()=>{
   expect(classify(p).candidates.map(t=>t.title)).toEqual(['GARANTIAS E PRIVILÉGIOS DO CRÉDITO TRIBUTÁRIO']);
   expect(classify(p).diagnostics.find(d=>d.text==='TRIBUTÁRIO')?.classification).toBe('discarded');
 });
+test('reconhece título com iniciais maiores na mesma caixa roxa',()=>{
+  const p=makePage(1,[]);
+  p.boxes.push({bbox:[32,80,564,108],fill:[66,49,164],stroke:null,strokeWidth:0,type:'path'});
+  for(const [text,x1,x2,size] of [['T',207,218,18],['RANSITIVIDADE',219,324,12],['V',329,342,18],['ERBAL',342,386,12]] as [string,number,number,number][])
+    p.spans.push({text,bbox:[x1,size===18?82:88,x2,103],size,font:'Montserrat-Bold',color:[255,255,255],flags:16});
+  expect(classify(p).candidates.map(t=>t.title)).toEqual(['TRANSITIVIDADE VERBAL']);
+});
+test('encerra conteúdo teórico antes da faixa de questões com texto preto',()=>{
+  const first=makePage(1,[title('Computação em Nuvem',100,'topic'),title('Armazenamento em Nuvem',300,'subtopic')]);
+  const second=makePage(2,[]);
+  second.boxes.push({bbox:[30,74,565,104],fill:[66,49,164],stroke:null,strokeWidth:0,type:'path'});
+  second.spans.push({text:'Q',bbox:[154,81,167,101],size:20,font:'Calibri-Bold',color:[0,0,0],flags:16},
+    {text:' UESTÕES ',bbox:[168,84,234,100],size:16,font:'Calibri-Bold',color:[0,0,0],flags:16},
+    {text:'C',bbox:[253,81,263,101],size:20,font:'Calibri-Bold',color:[0,0,0],flags:16},
+    {text:' OMENTADAS – FGV',bbox:[264,84,430,100],size:16,font:'Calibri-Bold',color:[0,0,0],flags:16});
+  const third=makePage(3,[title('Lista de Questões',100,'topic')]);
+  const mapping=mapPdf({pages:[first,second,third]});
+  expect(mapping.topics.find(t=>t.title==='Armazenamento em Nuvem')?.endPage).toBe(1);
+  expect(mapping.topics.some(t=>t.title.includes('COMENTADAS'))).toBe(false);
+});
+test('exclui lista, gabarito e seus subtópicos sem prolongar a teoria',()=>{
+  const pages=[makePage(1,[title('Teoria',100,'topic'),title('Conceito',200,'subtopic')]),
+    makePage(2,[title('LISTA DAS QUESTÕES COMPLEMENTARES',100,'topic'),title('Questões Recentes FGV',180,'subtopic')]),
+    makePage(3,[title('GABARITO DAS QUESTÕES COMPLEMENTARES',100,'topic')])];
+  const mapping=mapPdf({pages});
+  expect(mapping.topics.filter(t=>!t.excluded).map(t=>t.title)).toEqual(['Teoria','Conceito']);
+  expect(mapping.topics.find(t=>t.title==='Conceito')?.endPage).toBe(1);
+  expect(mapping.topics.find(t=>t.title==='Questões Recentes FGV')?.excluded).toBe(true);
+});
+test('mantém tópico teórico que apenas menciona questões no título',()=>{
+  const page=makePage(1,[title('Análise de questões tributárias',100,'topic')]);
+  expect(mapPdf({pages:[page]}).topics[0].excluded).not.toBe(true);
+});
 test('mantém tópicos próximos separados quando as caixas não são contíguas',()=>{
   const p=makePage(1,[title('Primeiro',100,'topic'),title('Segundo',145,'topic')]);
   expect(classify(p).candidates.map(t=>t.title)).toEqual(['Primeiro','Segundo']);

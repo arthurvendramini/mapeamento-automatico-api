@@ -104,11 +104,13 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
     const borderPurple = distance(box.stroke, heuristic.purple) <= heuristic.colorDistance;
     const whiteText = spans.every(s => distance(s.color, [255, 255, 255]) <= heuristic.whiteDistance);
     const purpleText = spans.every(s => distance(s.color, heuristic.purple) <= heuristic.colorDistance);
-    const isBold = spans.every(bold), fontOk = spans.every(s => s.size >= heuristic.minBoxedFontSize);
+    const isBold = spans.every(bold);
     const centered = spans.every(s => s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
     const inBody = r[1] >= page.height * heuristic.topBand && r[3] <= page.height * (1 - heuristic.bottomBand);
     const topic = fillPurple && whiteText;
     const subtopic = !fillPurple && borderPurple && purpleText && box.strokeWidth <= heuristic.maxStrokeWidth;
+    const mixedCaps = topic && isBold && spans.every(s => s.size >= 11.5) && spans.some(s => s.size >= heuristic.minFontSize);
+    const fontOk = spans.every(s => s.size >= heuristic.minBoxedFontSize) || mixedCaps;
     const score = [topic || subtopic, isBold, fontOk, centered, inBody, width >= .68].filter(Boolean).length / 6;
     const reasons = [topic ? 'preenchimento roxo e texto branco' : subtopic ? 'borda e texto roxos' : 'cores sem padrão de título', isBold ? 'fonte em negrito' : 'fonte sem negrito', inBody ? 'área de conteúdo' : 'margem superior/inferior'];
     const preview = topic && videoPreview(page, r);
@@ -141,6 +143,17 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
     const sides = paired && page.boxes.filter(b => b.bbox[2] - b.bbox[0] <= 3 && b.bbox[1] <= r[1] + 3 && b.bbox[3] >= next.bbox[1] - 3 && (Math.abs(b.bbox[0] - r[0]) <= 3 || Math.abs(b.bbox[0] - r[2]) <= 3)).length >= 2;
     if ((r[2] - r[0]) / page.width < .72 && !sides) continue;
     const bottom = Math.min(r[1] + 62, next?.bbox[1] ?? Infinity);
+    const innerSpans = page.spans.filter(s => s.bbox[1] >= r[3] + heuristic.minRuleTextInset && s.bbox[3] <= bottom - 2
+      && s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
+    const purpleLength = innerSpans.filter(s => distance(s.color, heuristic.purple) <= heuristic.colorDistance)
+      .reduce((sum, s) => sum + clean(s.text).length, 0);
+    const otherLength = innerSpans.filter(s => distance(s.color, heuristic.purple) > heuristic.colorDistance)
+      .reduce((sum, s) => sum + clean(s.text).length, 0);
+    if (otherLength >= Math.max(5, purpleLength * .4)) {
+      diagnostics.push({ page: page.number, bbox: [r[0], r[1], r[2], bottom], text: titleText(innerSpans), classification: 'discarded',
+        reasons: ['caixa com texto e símbolos de cores mistas; conteúdo explicativo ou fórmula'], fill: rule.fill, stroke: rule.stroke, confidence: .2 });
+      continue;
+    }
     const spans = page.spans.filter(s => s.size >= heuristic.minBoxedFontSize && distance(s.color, heuristic.purple) <= heuristic.colorDistance && s.bbox[1] >= r[3] + heuristic.minRuleTextInset && s.bbox[3] <= bottom - 2 && s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
     if (!spans.length) continue;
     const lines: Span[][] = [];
@@ -199,7 +212,7 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
   return { candidates: unique, diagnostics };
 }
 
-function endAt(next: Topic | undefined, pages: Page[], fallback: number): { page: number; certain: boolean } {
+function endAt(next: Pick<Topic, 'startPage' | 'bbox' | 'title'> | undefined, pages: Page[], fallback: number): { page: number; certain: boolean } {
   if (!next) return { page: fallback, certain: false };
   const page = pages[next.startPage - 1];
   const nextTitle = comparable(next.title);
@@ -253,12 +266,18 @@ export function mapPdf(data: Extracted): Mapping {
   }
   const lastTitlePage = topics.at(-1)?.startPage ?? 1;
   const boundary = data.pages.filter(p => p.number >= lastTitlePage).flatMap(p => p.spans.filter(s => /(?:^|\s)(questões(?: comentadas)?|lista de questões|gabarito|exercícios|apêndice)(?:\s|$)/i.test(clean(s.text)) && s.size >= heuristic.minFontSize).map(s => ({ page: p.number, bbox: s.bbox })))[0];
+  const visualQuestionBoundaries = diagnostics.filter(d => d.classification === 'discarded'
+    && isQuestionSectionTitle(d.text.replace(/\b([A-Z])\s+([A-Z]{3,})\b/g, '$1$2'))
+    && distance(d.fill, heuristic.purple) <= heuristic.colorDistance
+    && !topics.some(t => t.startPage === d.page && comparable(t.title) === comparable(d.text)))
+    .map(d => ({ startPage: d.page, bbox: d.bbox, title: d.text }));
   const fallback = boundary ? boundary.page : data.pages.length;
   for (let i = 0; i < topics.length; i++) {
     const topic = topics[i];
     const firstChild = topic.type === 'topic' ? topics.slice(i + 1).find(t => t.parentId === topic.id) : undefined;
     const next = topics.slice(i + 1).find(t => topic.type === 'topic' ? t.type === 'topic' : t.type === 'topic' || t.parentId === topic.parentId);
-    const limit = firstChild ? { page: firstChild.startPage, certain: true } : next ? endAt(next, data.pages, fallback) : boundary && boundary.page >= topic.startPage ? { page: boundary.page, certain: true } : { page: fallback, certain: false };
+    const visualBoundary = visualQuestionBoundaries.find(b => b.startPage > topic.startPage && (!next || b.startPage <= next.startPage));
+    const limit = firstChild ? { page: firstChild.startPage, certain: true } : visualBoundary ? endAt(visualBoundary, data.pages, fallback) : next ? endAt(next, data.pages, fallback) : boundary && boundary.page >= topic.startPage ? { page: boundary.page, certain: true } : { page: fallback, certain: false };
     topic.endPage = Math.max(topic.startPage, Math.min(data.pages.length, limit.page));
     if (!limit.certain) { topic.needsReview = true; topic.warnings.push('Fim da seção não confirmado'); }
   }

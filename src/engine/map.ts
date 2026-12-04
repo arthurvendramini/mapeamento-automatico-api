@@ -6,6 +6,7 @@ export const heuristic = {
   whiteDistance: 55, minWidthRatio: 0.50, maxWidthRatio: 0.94,
   minFontSize: 14, minBoxedFontSize: 12.5, minOverlap: 0.72, marginRatio: 0.04,
   maxStrokeWidth: 4, minConfidence: 0.68, topBand: 0.06, bottomBand: 0.03,
+  minRuleTextInset: 1, maxAdjacentBandGap: 3, maxBandAlignmentRatio: .006,
 };
 export const CONTEXT_ONLY_WARNING = 'Tópico contextual sem conteúdo próprio antes do primeiro subtópico';
 const distance = (a: RGB, b: RGB) => a && b ? Math.sqrt(a.reduce((s, v, i) => s + (v - b[i]) ** 2, 0)) : Infinity;
@@ -140,22 +141,15 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
     const sides = paired && page.boxes.filter(b => b.bbox[2] - b.bbox[0] <= 3 && b.bbox[1] <= r[1] + 3 && b.bbox[3] >= next.bbox[1] - 3 && (Math.abs(b.bbox[0] - r[0]) <= 3 || Math.abs(b.bbox[0] - r[2]) <= 3)).length >= 2;
     if ((r[2] - r[0]) / page.width < .72 && !sides) continue;
     const bottom = Math.min(r[1] + 62, next?.bbox[1] ?? Infinity);
-    const spans = page.spans.filter(s => s.size >= heuristic.minBoxedFontSize && distance(s.color, heuristic.purple) <= heuristic.colorDistance && s.bbox[1] >= r[3] + 2 && s.bbox[3] <= bottom - 2 && s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
+    const spans = page.spans.filter(s => s.size >= heuristic.minBoxedFontSize && distance(s.color, heuristic.purple) <= heuristic.colorDistance && s.bbox[1] >= r[3] + heuristic.minRuleTextInset && s.bbox[3] <= bottom - 2 && s.bbox[0] >= r[0] - 4 && s.bbox[2] <= r[2] + 4);
     if (!spans.length) continue;
     const lines: Span[][] = [];
     for (const span of [...spans].sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0])) {
       const line = lines.find(group => Math.abs(group[0].bbox[1] - span.bbox[1]) <= 8);
       if (line) line.push(span); else lines.push([span]);
     }
-    const groups: Span[][] = [];
-    for (const line of lines) {
-      const previous = groups.at(-1);
-      if (!previous) { groups.push([...line]); continue; }
-      const previousLine = lines[lines.indexOf(line) - 1];
-      const previousWidth = Math.max(...previousLine.map(s => s.bbox[2])) - Math.min(...previousLine.map(s => s.bbox[0]));
-      const currentWidth = Math.max(...line.map(s => s.bbox[2])) - Math.min(...line.map(s => s.bbox[0]));
-      if (currentWidth < previousWidth * .4) previous.push(...line); else groups.push([...line]);
-    }
+    // As duas linhas delimitam uma única caixa visual, mesmo quando o título quebra de linha.
+    const groups: Span[][] = [lines.flat()];
     for (const group of groups) {
       const text = titleText(group);
       if (text.length < 3 || candidates.some(c => c.title === text && Math.abs(c.bbox[1] - r[1]) < 10)) continue;
@@ -163,7 +157,7 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
       const confidence = paired ? .83 : .45;
       const reasons = ['texto roxo em tamanho de título', 'linha horizontal larga acima do texto', paired ? 'linha inferior correspondente presente' : 'sem linha inferior correspondente; requer revisão', sides ? 'bordas laterais presentes' : 'borda lateral não verificada'];
       diagnostics.push({ page: page.number, bbox, text, classification: paired ? 'subtopic' : 'review', reasons, fill: rule.fill, stroke: rule.stroke, confidence });
-      if (paired) candidates.push({ id: crypto.randomUUID(), parentId: null, title: text, name: text, type: 'subtopic', startPage: page.number, endPage: page.number, order: 0, bbox, confidence, needsReview: groups.length > 1, warnings: groups.length > 1 ? ['Títulos próximos separados por heurística; confirme a divisão'] : [], source: 'automatic', reviewed: false });
+      if (paired) candidates.push({ id: crypto.randomUUID(), parentId: null, title: text, name: text, type: 'subtopic', startPage: page.number, endPage: page.number, order: 0, bbox, confidence, needsReview: false, warnings: [], source: 'automatic', reviewed: false });
     }
   }
   for (const span of page.spans) {
@@ -171,8 +165,30 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
     if (candidates.some(c => overlap(span.bbox, c.bbox) / Math.max(area(span.bbox), 1) >= .7)) continue;
     diagnostics.push({ page: page.number, bbox: span.bbox, text: clean(span.text), classification: 'review', reasons: ['texto com aparência de título sem caixa ou linha associada; não classificado automaticamente'], fill: null, stroke: null, confidence: .35 });
   }
+  const merged: Topic[] = [];
+  let previousBox: Rect | undefined;
+  for (const candidate of [...candidates].sort((a, b) => a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0])) {
+    const previous = merged.at(-1);
+    const gap = previousBox ? candidate.bbox[1] - previousBox[3] : Infinity;
+    const aligned = previousBox && Math.abs(candidate.bbox[0] - previousBox[0]) <= page.width * heuristic.maxBandAlignmentRatio
+      && Math.abs(candidate.bbox[2] - previousBox[2]) <= page.width * heuristic.maxBandAlignmentRatio;
+    const sameFill = previousBox && [previousBox, candidate.bbox].every(rect => page.boxes.some(box => box.bbox.every((value, i) => Math.abs(value - rect[i]) < 1)
+      && distance(box.fill, heuristic.purple) <= heuristic.colorDistance));
+    if (previous?.type === 'topic' && candidate.type === 'topic' && gap >= -heuristic.maxAdjacentBandGap && gap <= heuristic.maxAdjacentBandGap && aligned && sameFill) {
+      const firstDiagnostic = diagnostics.find(d => d.page === page.number && d.text === previous.title && d.classification === 'topic');
+      const secondDiagnostic = diagnostics.find(d => d.page === page.number && d.text === candidate.title && d.classification === 'topic');
+      previous.title = clean(`${previous.title} ${candidate.title}`);
+      previous.name = previous.title;
+      previous.bbox = [Math.min(previous.bbox[0], candidate.bbox[0]), previous.bbox[1], Math.max(previous.bbox[2], candidate.bbox[2]), candidate.bbox[3]];
+      previous.confidence = Math.min(previous.confidence, candidate.confidence);
+      previous.needsReview ||= candidate.needsReview;
+      if (firstDiagnostic) { firstDiagnostic.text = previous.title; firstDiagnostic.bbox = previous.bbox; firstDiagnostic.reasons.push('faixas roxas contíguas compõem título em múltiplas linhas'); }
+      if (secondDiagnostic) { secondDiagnostic.classification = 'discarded'; secondDiagnostic.reasons.push('linha incorporada ao título anterior'); }
+    } else merged.push(candidate);
+    previousBox = candidate.bbox;
+  }
   const unique: Topic[] = [];
-  for (const candidate of candidates) {
+  for (const candidate of merged) {
     const duplicate = unique.some(existing => existing.type === candidate.type && comparable(existing.title) === comparable(candidate.title)
       && overlap(existing.bbox, candidate.bbox) / Math.max(1, Math.min(area(existing.bbox), area(candidate.bbox))) >= .9);
     if (!duplicate) { unique.push(candidate); continue; }

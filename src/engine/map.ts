@@ -1,5 +1,5 @@
 import type { Box, Diagnostic, Extracted, Mapping, Page, Rect, RGB, Span, Topic } from './types';
-import { isQuestionSectionTitle, QUESTION_SECTION_WARNING, QUESTION_SUBTOPIC_WARNING } from './question-section';
+import { isQuestionSectionTitle, isQuestionSubsectionTitle, QUESTION_SECTION_WARNING, QUESTION_SUBTOPIC_WARNING } from './question-section';
 
 export const heuristic = {
   purple: [105, 63, 142] as [number, number, number], colorDistance: 100,
@@ -14,6 +14,43 @@ const overlap = (a: Rect, b: Rect) => area([Math.max(a[0], b[0]), Math.max(a[1],
 const bold = (s: Span) => /bold|black|heavy|semibold/i.test(s.font) || Boolean(s.flags & 16);
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const comparable = (s: string) => clean(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const darkNeutral = (color: RGB) => Boolean(color && Math.max(...color) <= 125 && Math.max(...color) - Math.min(...color) <= 40);
+
+function tableTitleFrame(page: Page, title: Rect): boolean {
+  const width = title[2] - title[0], height = title[3] - title[1];
+  const aligned = (r: Rect) => Math.abs(r[0] - title[0]) <= page.width * .015 && Math.abs(r[2] - title[2]) <= page.width * .015;
+  const outline = page.boxes.find(box => (darkNeutral(box.stroke) && box.strokeWidth <= 2.5 || darkNeutral(box.fill)) && aligned(box.bbox)
+    && Math.abs(box.bbox[1] - title[1]) <= height * .25 && box.bbox[3] >= title[3] - height * .2);
+  const thinDark = page.boxes.filter(box => (darkNeutral(box.fill) || darkNeutral(box.stroke)) && box.bbox[3] - box.bbox[1] <= 2.5);
+  const horizontalCoverage = (y: number) => {
+    const intervals = thinDark.filter(box => Math.abs(box.bbox[1] - y) <= height * .2 && box.bbox[2] > title[0] && box.bbox[0] < title[2])
+      .map(box => [Math.max(title[0], box.bbox[0]), Math.min(title[2], box.bbox[2])] as const)
+      .sort((a, b) => a[0] - b[0]);
+    let covered = 0, left = 0, right = 0, hasInterval = false;
+    for (const [start, end] of intervals) {
+      if (!hasInterval) { left = start; right = end; hasInterval = true; }
+      else if (start > right + page.width * .005) { covered += Math.max(0, right - left); left = start; right = end; }
+      else right = Math.max(right, end);
+    }
+    return hasInterval && covered + Math.max(0, right - left) >= width * .85;
+  };
+  const top = horizontalCoverage(title[1]);
+  const bottom = horizontalCoverage(title[3]);
+  const vertical = (x: number) => page.boxes.some(box => (darkNeutral(box.fill) || darkNeutral(box.stroke))
+    && box.bbox[2] - box.bbox[0] <= 2.5 && Math.abs(box.bbox[0] - x) <= page.width * .015
+    && box.bbox[1] <= title[1] + height * .2 && box.bbox[3] >= title[3] - height * .2);
+  const border = Boolean(outline || top && bottom && vertical(title[0]) && vertical(title[2]));
+  if (!border) return false;
+  const gridBelow = page.boxes.some(box => (darkNeutral(box.fill) || darkNeutral(box.stroke))
+    && box.bbox[2] - box.bbox[0] <= 2.5 && box.bbox[0] > title[0] + page.width * .02 && box.bbox[2] < title[2] - page.width * .02
+    && box.bbox[1] >= title[3] - 1 && box.bbox[1] < title[3] + page.height * .2 && box.bbox[3] > title[3] + height * .3)
+    || [...new Set(thinDark.filter(box => box.bbox[1] > title[3] + 2 && box.bbox[1] < title[3] + page.height * .2)
+      .map(box => Math.round(box.bbox[1])))].some(horizontalCoverage);
+  const nestedPurple = page.boxes.some(box => box.bbox !== title && distance(box.fill, heuristic.purple) <= heuristic.colorDistance
+    && overlap(box.bbox, title) / Math.max(1, Math.min(area(box.bbox), area(title))) >= .9
+    && box.bbox.some((value, index) => Math.abs(value - title[index]) > 1.5));
+  return gridBelow || Boolean(outline && outline.bbox[3] > title[3] + height * .3) || nestedPurple;
+}
 function attachedToQuestionHeading(heading: Topic, child: Topic, pages: Page[]): boolean {
   const first = pages[heading.startPage - 1];
   if (heading.startPage === child.startPage) {
@@ -74,8 +111,10 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
     const score = [topic || subtopic, isBold, fontOk, centered, inBody, width >= .68].filter(Boolean).length / 6;
     const reasons = [topic ? 'preenchimento roxo e texto branco' : subtopic ? 'borda e texto roxos' : 'cores sem padrão de título', isBold ? 'fonte em negrito' : 'fonte sem negrito', inBody ? 'área de conteúdo' : 'margem superior/inferior'];
     const preview = topic && videoPreview(page, r);
-    const classification = (topic || subtopic) && fontOk && inBody && centered && !preview ? (topic ? 'topic' : 'subtopic') : 'discarded';
+    const tableHeader = topic && tableTitleFrame(page, r);
+    const classification = (topic || subtopic) && fontOk && inBody && centered && !preview && !tableHeader ? (topic ? 'topic' : 'subtopic') : 'discarded';
     if (preview) reasons.push('caixa seguida apenas por chamadas de vídeo repetidas antes do próximo título');
+    if (tableHeader) reasons.push('caixa roxa dentro de título de tabela com contorno escuro e estrutura tabular');
     if (classification === 'discarded' && borderPurple && !fillPurple) {
       const heading = spans.filter(s => s.size >= heuristic.minFontSize && distance(s.color, heuristic.purple) <= heuristic.colorDistance && s.bbox[1] <= r[1] + 32);
       if (heading.length && spans.some(s => s.bbox[1] > Math.max(...heading.map(h => h.bbox[3])) + 2)) {
@@ -91,7 +130,9 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
   }
   const rules = page.boxes.filter(box => {
     const r = box.bbox;
-    return (r[2] - r[0]) / page.width >= heuristic.minWidthRatio && r[3] - r[1] <= 2 && r[3] - r[1] > 0 && r[1] >= page.height * heuristic.topBand && r[1] <= page.height * (1 - heuristic.bottomBand);
+    const thickness = Math.max(r[3] - r[1], box.strokeWidth);
+    return (r[2] - r[0]) / page.width >= heuristic.minWidthRatio && thickness <= 2 && thickness > 0
+      && r[1] >= page.height * heuristic.topBand && r[1] <= page.height * (1 - heuristic.bottomBand);
   }).sort((a, b) => a.bbox[1] - b.bbox[1]);
   for (let i = 0; i < rules.length; i++) {
     const rule = rules[i], r = rule.bbox, next = rules.slice(i + 1).find(b => b.bbox[1] - r[1] > 3);
@@ -130,7 +171,16 @@ export function classify(page: Page): { candidates: Topic[]; diagnostics: Diagno
     if (candidates.some(c => overlap(span.bbox, c.bbox) / Math.max(area(span.bbox), 1) >= .7)) continue;
     diagnostics.push({ page: page.number, bbox: span.bbox, text: clean(span.text), classification: 'review', reasons: ['texto com aparência de título sem caixa ou linha associada; não classificado automaticamente'], fill: null, stroke: null, confidence: .35 });
   }
-  return { candidates, diagnostics };
+  const unique: Topic[] = [];
+  for (const candidate of candidates) {
+    const duplicate = unique.some(existing => existing.type === candidate.type && comparable(existing.title) === comparable(candidate.title)
+      && overlap(existing.bbox, candidate.bbox) / Math.max(1, Math.min(area(existing.bbox), area(candidate.bbox))) >= .9);
+    if (!duplicate) { unique.push(candidate); continue; }
+    const diagnostic = diagnostics.find(item => item.page === page.number && item.text === candidate.title
+      && item.bbox.every((value, index) => value === candidate.bbox[index]));
+    if (diagnostic) { diagnostic.classification = 'discarded'; diagnostic.reasons.push('mesmo título já identificado em caixa sobreposta'); }
+  }
+  return { candidates: unique, diagnostics };
 }
 
 function endAt(next: Topic | undefined, pages: Page[], fallback: number): { page: number; certain: boolean } {
@@ -153,13 +203,14 @@ export function mapPdf(data: Extracted): Mapping {
   for (let i = 0; i < topics.length; i++) {
     const topic = topics[i]; topic.order = i;
     const ownSection = isQuestionSectionTitle(topic.title);
-    let attached = false;
+    let attached = false, questionChild = false;
     if (topic.type === 'topic') {
       if (ownSection) { questionHeading = topic; attachedQuestionChild = false; }
       else { parent = topic; questionHeading = undefined; }
     } else {
       attached = Boolean(questionHeading && !attachedQuestionChild && attachedToQuestionHeading(questionHeading, topic, data.pages));
-      if (attached && questionHeading) {
+      questionChild = Boolean(questionHeading && (attached || isQuestionSubsectionTitle(topic.title)));
+      if (questionChild && questionHeading) {
         attachedQuestionChild = true;
         topic.parentId = questionHeading.id;
         topic.name = `${questionHeading.title} : ${topic.title}`;
@@ -176,7 +227,7 @@ export function mapPdf(data: Extracted): Mapping {
         warnings.push(`Subtópico sem pai: ${topic.title}`);
       }
     }
-    if (ownSection || attached) {
+    if (ownSection || questionChild) {
       topic.excluded = true;
       const reason = ownSection ? QUESTION_SECTION_WARNING : QUESTION_SUBTOPIC_WARNING;
       topic.warnings.push(reason);

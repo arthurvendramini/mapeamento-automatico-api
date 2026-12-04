@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { classify, mapPdf } from '../src/engine/map';
 import type { Box, Extracted, Page, Span } from '../src/engine/types';
 const purple:[number,number,number]=[105,63,142];
@@ -58,6 +59,73 @@ test('reconhece caixa roxa com título de 13 pontos e mantém texto comum fora',
   p.spans.push({text:'Livro Registro De Inventário',bbox:[40,525,400,538],font:'Type3',size:13,color:ink,flags:0});
   p.spans.push({text:'Texto comum fora da caixa',bbox:[36,560,300,573],font:'Type3',size:12,color:ink,flags:0});
   expect(mapPdf({pages:[p]}).topics.map(t=>t.title)).toEqual(['Livros','Livro Registro De Inventário']);
+});
+test('descarta título de tabela com contorno escuro e caixas roxas sobrepostas',()=>{
+  const p=makePage(1,[title('Legislação',100,'topic'),title('Resoluções',220,'subtopic')]);
+  const table=title('RESOLUÇÕES DO SENADO FEDERAL',400,'topic');
+  table.box.stroke=[30,30,30];table.box.strokeWidth=.6;
+  p.boxes.push(table.box,{bbox:[41,402,554,434],fill:purple,stroke:null,strokeWidth:0,type:'path'});
+  p.spans.push({...table.span,bbox:[50,408,520,426]});
+  const result=classify(p);
+  expect(result.candidates.map(item=>item.title)).toEqual(['Legislação','Resoluções']);
+  expect(result.diagnostics.filter(item=>item.text==='RESOLUÇÕES DO SENADO FEDERAL')).toHaveLength(2);
+  expect(result.diagnostics.filter(item=>item.text==='RESOLUÇÕES DO SENADO FEDERAL').every(item=>item.classification==='discarded')).toBe(true);
+});
+test('descarta o cabeçalho da tabela extraído da página 12 da aula 04 real',()=>{
+  const page=JSON.parse(readFileSync(new URL('./fixtures/table-header-aula-04-page-12.json',import.meta.url),'utf8')) as Page;
+  const result=classify(page);
+  expect(result.candidates).toHaveLength(0);
+  expect(result.diagnostics.filter(item=>item.text==='RESOLUÇÕES DO SENADO FEDERAL').map(item=>item.classification)).toEqual(['discarded','discarded']);
+});
+test('reconhece subtópicos com bordas vetoriais de espessura zero na aula 04 real',()=>{
+  const pages=JSON.parse(readFileSync(new URL('./fixtures/interpretation-headings-aula-04.json',import.meta.url),'utf8')) as Page[];
+  expect(pages.flatMap(page=>classify(page).candidates.map(item=>item.title))).toEqual([
+    'INTERPRETAÇÃO DA LEGISLAÇÃO TRIBUTÁRIA',
+    'Classificação quanto à fonte',
+    'Classificação quanto aos modos',
+    'Classificação quanto aos efeitos',
+    'Interpretação da Legislação Tributária no CTN',
+  ]);
+});
+test('contorno escuro com grade abaixo descarta tabela sem caixa roxa duplicada',()=>{
+  const p=makePage(1,[title('Legislação',100,'topic')]);
+  const table=title('TABELA',400,'topic');
+  table.box.stroke=[20,20,20];table.box.strokeWidth=.5;
+  p.boxes.push(table.box,{bbox:[36,475,559,476],fill:[20,20,20],stroke:null,strokeWidth:0,type:'path'});
+  p.spans.push(table.span);
+  expect(classify(p).candidates.map(item=>item.title)).toEqual(['Legislação']);
+});
+test('detecta contorno preto desenhado como preenchimento atrás da célula roxa',()=>{
+  const p=makePage(1,[title('Legislação',100,'topic')]);
+  const table=title('RESOLUÇÕES DO SENADO FEDERAL',400,'topic');
+  p.boxes.push({bbox:[35,399,560,437],fill:[20,20,20],stroke:null,strokeWidth:0,type:'path'},table.box,
+    {bbox:[41,402,554,434],fill:purple,stroke:null,strokeWidth:0,type:'path'});
+  p.spans.push(table.span);
+  expect(classify(p).candidates.map(item=>item.title)).toEqual(['Legislação']);
+});
+test('mantém título verdadeiro com linha escura distante e deduplica caixas roxas coincidentes',()=>{
+  const p=makePage(1,[title('Legislação',100,'topic')]);
+  const heading=title('Resoluções',400,'topic');
+  p.boxes.push(heading.box,{bbox:[41,402,554,434],fill:purple,stroke:null,strokeWidth:0,type:'path'},
+    {bbox:[100,470,300,471],fill:[20,20,20],stroke:null,strokeWidth:0,type:'path'});
+  p.spans.push(heading.span);
+  expect(classify(p).candidates.map(item=>item.title)).toEqual(['Legislação','Resoluções']);
+});
+test('contorno fino isolado não basta para descartar um tópico',()=>{
+  const heading=title('Atos Administrativos',160,'topic');
+  heading.box.stroke=[20,20,20];heading.box.strokeWidth=.5;
+  expect(classify(makePage(1,[heading])).candidates.map(item=>item.title)).toEqual(['Atos Administrativos']);
+});
+test('título de tabela descartado não encerra o subtópico anterior',()=>{
+  const first=makePage(1,[title('Legislação',100,'topic'),title('Resoluções',220,'subtopic')]);
+  const table=title('RESOLUÇÕES DO SENADO FEDERAL',140,'topic');
+  table.box.stroke=[20,20,20];table.box.strokeWidth=.5;
+  const second=makePage(2,[]);
+  second.boxes.push(table.box,{bbox:[41,142,554,166],fill:purple,stroke:null,strokeWidth:0,type:'path'});
+  second.spans.push({...table.span,bbox:[50,148,520,162]});
+  const third=makePage(3,[title('Decretos Legislativos',71,'subtopic')]);
+  const mapping=mapPdf({pages:[first,second,third]});
+  expect(mapping.topics.map(item=>[item.title,item.endPage])).toEqual([['Legislação',1],['Resoluções',2],['Decretos Legislativos',3]]);
 });
 test('imagem antes do título preserva a página compartilhada',()=>{
   const p1=makePage(1,[title('Teoria',100,'topic'),title('Materialística',200,'subtopic')]);
@@ -124,6 +192,17 @@ test('não ignora subtópico quando há conteúdo entre ele e o cabeçalho de qu
   const mapping=mapPdf({pages});
   expect(mapping.topics.map(t=>Boolean(t.excluded))).toEqual([false,true,false]);
   expect(mapping.topics[2].name).toBe('Regra de Três : Regra de Três Composta');
+});
+test('subseções de questões posteriores não prolongam o tópico teórico anterior',()=>{
+  const pages=[
+    makePage(1,[title('Integração',100,'topic')]),
+    makePage(2,[title('Questões Complementares Comentadas',100,'topic'),title('Questões Recentes FGV',140,'subtopic')]),
+    makePage(3,[title('Questões Recentes Complementares',200,'subtopic')]),
+  ];
+  const mapping=mapPdf({pages});
+  expect(mapping.topics[0].endPage).toBe(1);
+  expect(mapping.topics.slice(1).every(item=>item.excluded)).toBe(true);
+  expect(mapping.topics[3].parentId).toBe(mapping.topics[1].id);
 });
 test('ignora tópico contextual quando as caixas do pai e do primeiro subtópico se sobrepõem levemente',()=>{
   const mapping=mapPdf({pages:[makePage(1,[title('Operações Básicas',115,'topic'),title('Operações Fundamentais',150,'subtopic')])]});

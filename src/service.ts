@@ -60,7 +60,14 @@ export async function recover() {
   const stuck = await db<Processing[]>('ma_processings', 'GET', '?status=in.(pending,processing)');
   for (const p of stuck) await db('ma_processings', 'PATCH', `?id=eq.${p.id}`, { status: 'failed', error_message: 'Processamento interrompido por reinicialização', completed_at: new Date().toISOString() });
 }
-export async function topics(id: string) { return db<Row[]>('ma_topics', 'GET', `?processing_id=eq.${id}&order=position.asc`); }
+export async function topics(id: string): Promise<Row[]> {
+  const rows: Row[] = [];
+  while (true) {
+    const page = await db<Row[]>('ma_topics', 'GET', `?processing_id=eq.${id}&order=position.asc&limit=1000&offset=${rows.length}`);
+    rows.push(...page);
+    if (page.length < 1000) return rows;
+  }
+}
 export async function addTopic(processingId: string, input: unknown): Promise<Row> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Dados do tópico inválidos');
   const value = input as Record<string, unknown>;
@@ -120,6 +127,8 @@ export async function reviewTopic(id: string, status: unknown, category: unknown
   return row;
 }
 export async function deleteDocument(document: Document) {
+  const reference = await db<{ id: string }[]>('ma_regression_cases', 'GET', `?document_id=eq.${document.id}&select=id&limit=1`);
+  if (reference.length) throw new Error('Remova o PDF da suíte de validação antes de excluí-lo');
   const active = await db<Processing[]>('ma_processings', 'GET', `?document_id=eq.${document.id}&status=in.(pending,processing)&limit=1`);
   if (active.length) throw new Error('Aguarde o processamento terminar antes de excluir o PDF');
   await removeFile(document.storage_path);

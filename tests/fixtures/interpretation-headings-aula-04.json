@@ -1,0 +1,885 @@
+[
+  {
+    "number": 37,
+    "width": 596,
+    "height": 842,
+    "spans": [
+      {
+        "text": "INTERPRETAÇÃO",
+        "bbox": [
+          53,
+          88,
+          231,
+          112
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 20,
+        "color": [
+          255,
+          255,
+          255
+        ],
+        "flags": 16
+      },
+      {
+        "text": " DA",
+        "bbox": [
+          231,
+          88,
+          268,
+          112
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 20,
+        "color": [
+          255,
+          255,
+          255
+        ],
+        "flags": 16
+      },
+      {
+        "text": " LEGISLAÇÃO",
+        "bbox": [
+          269,
+          88,
+          408,
+          112
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 20,
+        "color": [
+          255,
+          255,
+          255
+        ],
+        "flags": 16
+      },
+      {
+        "text": " TRIBUTÁRIA",
+        "bbox": [
+          408,
+          88,
+          541,
+          112
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 20,
+        "color": [
+          255,
+          255,
+          255
+        ],
+        "flags": 16
+      },
+      {
+        "text": "Classi",
+        "bbox": [
+          35,
+          402,
+          83,
+          421
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "f",
+        "bbox": [
+          83,
+          402,
+          94,
+          421
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "i",
+        "bbox": [
+          94,
+          402,
+          94,
+          421
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "cação",
+        "bbox": [
+          94,
+          402,
+          143,
+          421
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " quanto",
+        "bbox": [
+          143,
+          402,
+          207,
+          421
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " à",
+        "bbox": [
+          208,
+          402,
+          222,
+          421
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " fonte",
+        "bbox": [
+          222,
+          402,
+          270,
+          421
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "Classi",
+        "bbox": [
+          35,
+          697,
+          83,
+          716
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "f",
+        "bbox": [
+          83,
+          697,
+          94,
+          716
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "i",
+        "bbox": [
+          94,
+          697,
+          94,
+          716
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "cação",
+        "bbox": [
+          94,
+          697,
+          143,
+          716
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " quanto",
+        "bbox": [
+          143,
+          697,
+          207,
+          716
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " aos",
+        "bbox": [
+          208,
+          697,
+          241,
+          716
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " modos",
+        "bbox": [
+          241,
+          697,
+          302,
+          716
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      }
+    ],
+    "boxes": [
+      {
+        "bbox": [
+          32.00000083446503,
+          86.00000143051147,
+          564.0000038146973,
+          117.00000190734863
+        ],
+        "fill": [
+          66,
+          49,
+          164
+        ],
+        "stroke": null,
+        "strokeWidth": 0,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          29.000000476837158,
+          84.50000143051147,
+          567.0000038146973,
+          84.50000143051147
+        ],
+        "fill": null,
+        "stroke": [
+          255,
+          255,
+          255
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          565.5000038146973,
+          85.00000095367432,
+          565.5000038146973,
+          117.00000190734863
+        ],
+        "fill": null,
+        "stroke": [
+          255,
+          255,
+          255
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          29.000000476837158,
+          118.50000190734863,
+          567.0000038146973,
+          118.50000190734863
+        ],
+        "fill": null,
+        "stroke": [
+          255,
+          255,
+          255
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          30.500000834465027,
+          85.00000095367432,
+          30.500000834465027,
+          117.00000190734863
+        ],
+        "fill": null,
+        "stroke": [
+          255,
+          255,
+          255
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.000000715255737,
+          398.50002929684706,
+          564.0000038146973,
+          398.50002929684706
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          563.4999885559082,
+          399.0000292956829,
+          563.4999885559082,
+          426.0000295639038
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.000000715255737,
+          425.5000286102295,
+          564.0000038146973,
+          425.5000286102295
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.500000596046448,
+          399.0000292956829,
+          31.500000596046448,
+          426.0000295639038
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.000000715255737,
+          693.4999965820462,
+          564.0000038146973,
+          693.4999965820462
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          563.4999885559082,
+          692.9999965727329,
+          563.4999885559082,
+          719.9999952316284
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.000000715255737,
+          720.4999961853027,
+          564.0000038146973,
+          720.4999961853027
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.500000596046448,
+          692.9999965727329,
+          31.500000596046448,
+          719.9999952316284
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      }
+    ],
+    "images": []
+  },
+  {
+    "number": 38,
+    "width": 596,
+    "height": 842,
+    "spans": [
+      {
+        "text": "Classi",
+        "bbox": [
+          35,
+          427,
+          83,
+          446
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "f",
+        "bbox": [
+          83,
+          427,
+          94,
+          446
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "i",
+        "bbox": [
+          94,
+          427,
+          94,
+          446
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "cação",
+        "bbox": [
+          94,
+          427,
+          143,
+          446
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " quanto",
+        "bbox": [
+          143,
+          427,
+          207,
+          446
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " aos",
+        "bbox": [
+          208,
+          427,
+          241,
+          446
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " efeitos",
+        "bbox": [
+          241,
+          427,
+          302,
+          446
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": "Interpretação",
+        "bbox": [
+          35,
+          633,
+          149,
+          652
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " da",
+        "bbox": [
+          149,
+          633,
+          174,
+          652
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " Legislação",
+        "bbox": [
+          175,
+          633,
+          268,
+          652
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " Tributária",
+        "bbox": [
+          268,
+          633,
+          353,
+          652
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " no",
+        "bbox": [
+          354,
+          633,
+          380,
+          652
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      },
+      {
+        "text": " CTN",
+        "bbox": [
+          380,
+          633,
+          418,
+          652
+        ],
+        "font": "AAAAAA+Montserrat-Bold-Bold",
+        "size": 16,
+        "color": [
+          66,
+          49,
+          164
+        ],
+        "flags": 16
+      }
+    ],
+    "boxes": [
+      {
+        "bbox": [
+          31.000000715255737,
+          424.5000243932009,
+          564.0000038146973,
+          424.5000243932009
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          563.4999885559082,
+          424.0000244118273,
+          563.4999885559082,
+          451.0000238418579
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.000000715255737,
+          450.50002574920654,
+          564.0000038146973,
+          450.50002574920654
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.500000596046448,
+          424.0000244118273,
+          31.500000596046448,
+          451.0000238418579
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.000000715255737,
+          629.5000527333468,
+          564.0000038146973,
+          629.5000527333468
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          563.4999885559082,
+          630.0000527203083,
+          563.4999885559082,
+          657.0000524520874
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.000000715255737,
+          656.5000514984131,
+          564.0000038146973,
+          656.5000514984131
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      },
+      {
+        "bbox": [
+          31.500000596046448,
+          630.0000527203083,
+          31.500000596046448,
+          657.0000524520874
+        ],
+        "fill": null,
+        "stroke": [
+          66,
+          49,
+          164
+        ],
+        "strokeWidth": 1,
+        "type": "path"
+      }
+    ],
+    "images": []
+  }
+]

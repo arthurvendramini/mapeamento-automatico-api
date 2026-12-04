@@ -190,8 +190,22 @@ test('exclui arquivo do Storage e registro por transação no banco', async () =
     return Response.json([]);
   };
   await deleteDocument({ id:'doc', storage_path:'doc/file.pdf' } as Document);
-  expect(calls.map(c => c.method)).toEqual(['GET','DELETE','POST']);
-  expect(calls[1].url).toEndWith('/storage/v1/object/pdfs');
-  expect(JSON.parse(calls[1].body!)).toEqual({ prefixes:['doc/file.pdf'] });
-  expect(calls[2].url).toEndWith('/rest/v1/rpc/ma_delete_document');
+  expect(calls.map(c => c.method)).toEqual(['GET','GET','DELETE','POST']);
+  expect(calls[0].url).toContain('ma_regression_cases');
+  expect(calls[1].url).toContain('ma_processings');
+  expect(calls[2].url).toEndWith('/storage/v1/object/pdfs');
+  expect(JSON.parse(calls[2].body!)).toEqual({ prefixes:['doc/file.pdf'] });
+  expect(calls[3].url).toEndWith('/rest/v1/rpc/ma_delete_document');
+});
+
+test('impede excluir PDF selecionado para a suíte de regressão', async () => {
+  const calls: string[] = [];
+  globalThis.fetch = async (input) => {
+    calls.push(String(input));
+    return Response.json([{ id: 'reference-id' }]);
+  };
+  await expect(deleteDocument({ id: 'doc', storage_path: 'doc/file.pdf' } as Document))
+    .rejects.toThrow('Remova o PDF da suíte');
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toContain('ma_regression_cases');
 });
